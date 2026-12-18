@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>笛の音を測る</title>
+<meta name="claude:search" content="横笛の音の高さをマイクで読み取り、筒音と各指穴の低い音・高い音を順番に記録するチューナーのページです。手本の笛と製作中の笛を交互に吹くと、2列に値が並び、差が¢で出ます。吹くと自動で次の欄へ進み、確定のたびに短い音が鳴ります。結果は一覧の文章としてコピーできます。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf6,#14140f);--ink:light-dark(#1b1a16,#efeee6);--sub:light-dark(#5d5b52,#a8a69b);--line:light-dark(#dedbd0,#34332b);--bam:light-dark(#2f6b3a,#7fbf86);--bamf:light-dark(#e6efe3,#1f2b1f);--red:light-dark(#b3261e,#ff8a7a);--cur:light-dark(#fff1c9,#3b3216)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+main{max-width:860px;margin:0 auto;padding:12px 16px 40px}
+h1{font-size:20px;margin:4px 0 10px;font-weight:700}
+.top{background:var(--bamf);border-radius:16px;padding:14px 16px;display:grid;gap:8px}
+#cell{font-size:30px;font-weight:700;line-height:1.15}
+#cell small{font-size:18px;color:var(--sub);font-weight:400}
+.live{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+#note{font-size:56px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+#cents{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums}
+#hz{color:var(--sub);font-size:14px}
+.meter{position:relative;height:14px;border-radius:7px;background:var(--bg);border:1px solid var(--line)}
+.meter::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+#needle{position:absolute;top:1px;width:10px;height:10px;border-radius:50%;background:var(--red);left:calc(50% - 5px);transition:left .06s}
+.prog{height:8px;border-radius:4px;background:var(--bg);overflow:hidden}
+#bar{height:100%;width:0;background:var(--bam)}
+#msg{min-height:1.5em;color:var(--sub)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+button,select,input{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px}
+button{cursor:pointer;font-weight:700}
+button.main{background:var(--bam);color:var(--bg);border-color:var(--bam)}
+button.warn{color:var(--red)}
+button:focus-visible,select:focus-visible,input:focus-visible,td.v:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.set{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:6px 0 12px;color:var(--sub);font-size:14px}
+.set label{display:flex;align-items:center;gap:6px}
+#aref{width:5.5em}#name{width:12em}
+input[type=checkbox]{min-height:0;width:22px;height:22px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:13px;color:var(--sub);font-weight:400}
+td.h{font-weight:700}
+td.v{cursor:pointer;border-radius:6px}
+td.v:hover{background:var(--bamf)}
+td.now{background:var(--cur);outline:2px solid var(--red)}
+td.v b{font-size:17px}
+td.v span{color:var(--sub);font-size:13px}
+td.d{font-weight:700}
+td.bad{color:var(--red)}
+tr.hi td{border-bottom-color:var(--sub)}
+#copyout{width:100%;min-height:8em;margin-top:8px;display:none;font:14px/1.5 ui-monospace,monospace;padding:8px}
+.note{font-size:13px;color:var(--sub);margin-top:16px}
+@media(max-width:600px){#note{font-size:46px}#cell{font-size:24px}th,td{padding:7px 3px}td.v b{font-size:15px}}
+@media(prefers-reduced-motion:reduce){#needle{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>笛の音を測る</h1>
+
+<section class="top" aria-live="polite">
+  <div id="cell">「開始」を押してください</div>
+  <div class="live"><span id="note">--</span><span id="cents"></span><span id="hz"></span></div>
+  <div class="meter" aria-hidden="true"><div id="needle"></div></div>
+  <div class="prog" aria-hidden="true"><div id="bar"></div></div>
+  <div id="msg">マイクを使います。笛から30〜50cmほど離して吹いてください。</div>
+</section>
+
+<div class="btns">
+  <button id="start" class="main">開始</button>
+  <button id="prev">1つ戻る</button>
+  <button id="skip">飛ばす</button>
+  <button id="copy">コピー</button>
+  <button id="clear" class="warn">全部消す</button>
+</div>
+
+<div class="set">
+  <label>笛の名前 <input id="name" placeholder="例 IS-1 B管"></label>
+  <label>測る順 <select id="mode">
+    <option value="make">製作中だけ</option>
+    <option value="alt">手本と交互</option>
+    <option value="ref">手本だけ</option>
+  </select></label>
+  <label>基準 A= <input id="aref" type="number" min="415" max="466" step="1" value="440"> Hz</label>
+  <label><input id="auto" type="checkbox" checked> 自動で次へ</label>
+</div>
+
+<table>
+  <thead><tr><th>穴</th><th>音</th><th>手本</th><th>製作中</th><th>差</th></tr></thead>
+  <tbody id="tb"></tbody>
+</table>
+<textarea id="copyout" readonly></textarea>
+
+<p class="note">吹き始めの0.3秒を捨て、そのあと約1.7秒の中央値を値にします。（±）はぶれ幅です（中ほど8割の幅の半分）。差は「製作中 − 手本」の¢です。欄を押すと、その欄から測り直せます。値はこのブラウザに残ります。</p>
+</main>
+
+<script>
+{
+const HOLES=['筒音','⑥','⑤','④','③','②','①'];
+const OCTS=['低','高'];
+const COLS={ref:'手本',make:'製作中'};
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const SKIP=0.3, DUR=1.7, MINDUR=1.0, GAP=0.25;
+const KEY='fue-tuner-v1';
+const $=i=>document.getElementById(i);
+
+let st={data:{ref:{},make:{}},pos:0,mode:'make',aref:440,auto:true,name:''};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.data)st=Object.assign(st,s,{mode:'make'})}catch(e){}
+
+function order(){
+  const o=[];
+  for(const h of HOLES)for(const q of OCTS){
+    const k=h+'-'+q;
+    if(st.mode!=='make')o.push(['ref',k]);
+    if(st.mode!=='ref')o.push(['make',k]);
+  }
+  return o;
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+
+// ---- 音の高さの読み取り（McLeod法） ----
+function detect(buf,sr){
+  const N=buf.length;let rms=0;
+  for(let i=0;i<N;i++)rms+=buf[i]*buf[i];
+  rms=Math.sqrt(rms/N);
+  if(rms<0.004)return null;
+  const minT=Math.floor(sr/3200),maxT=Math.min(Math.floor(sr/220),N>>1);
+  const n=new Float32Array(maxT+2);
+  for(let t=0;t<=maxT+1;t++){
+    let r=0,m=0;
+    for(let i=0;i<N-t;i++){const a=buf[i],b=buf[i+t];r+=a*b;m+=a*a+b*b}
+    n[t]=m>0?2*r/m:0;
+  }
+  // 最初に負になったところから、正の山ごとに最大を拾う
+  let t=1;while(t<=maxT&&n[t]>0)t++;
+  const peaks=[];
+  while(t<=maxT){
+    while(t<=maxT&&n[t]<=0)t++;
+    let best=-1,bt=-1;
+    while(t<=maxT&&n[t]>0){if(n[t]>best&&t>=minT){best=n[t];bt=t}t++}
+    if(bt>0)peaks.push(bt);
+  }
+  if(!peaks.length)return null;
+  let gmax=0;for(const p of peaks)gmax=Math.max(gmax,n[p]);
+  const pk=peaks.find(p=>n[p]>=0.9*gmax);
+  const a=n[pk-1],b=n[pk],c=n[pk+1],den=a-2*b+c;
+  const sh=den!==0?0.5*(a-c)/den:0;
+  const f=sr/(pk+sh);
+  return {f,clar:b,rms};
+}
+
+// ---- 表示 ----
+function cOf(f){return 6900+1200*Math.log2(f/st.aref)}
+function nameOf(f){
+  const c=cOf(f),m=Math.round(c/100),off=Math.round(c-m*100);
+  return {n:NAMES[((m%12)+12)%12]+(Math.floor(m/12)-1),off};
+}
+const sgn=v=>v>0?'+'+v:v<0?'−'+(-v):'±0';
+function fmt(r){const x=nameOf(r.f);return x.n+' '+sgn(x.off)}
+function diff(k){
+  const a=st.data.ref[k],b=st.data.make[k];
+  if(!a||!b)return null;
+  return Math.round(1200*Math.log2(b.f/a.f));
+}
+function render(){
+  const o=order(),cur=o[st.pos];
+  let h='';
+  HOLES.forEach((hole,hi)=>OCTS.forEach((q,qi)=>{
+    const k=hole+'-'+q;
+    h+='<tr'+(qi?' class="hi"':'')+'><td class="h">'+(qi?'':hole)+'</td><td>'+q+'</td>';
+    for(const col of ['ref','make']){
+      const r=st.data[col][k];
+      const now=running&&cur&&cur[0]===col&&cur[1]===k;
+      h+='<td class="v'+(now?' now':'')+(r&&r.bad?' bad':'')+'" tabindex="0" data-c="'+col+'" data-k="'+k+'">'+(r?'<b>'+fmt(r)+'</b> <span>±'+r.s+(r.bad?' 不安定':'')+'</span>':'')+'</td>';
+    }
+    const d=diff(k);
+    h+='<td class="d">'+(d==null?'':sgn(d))+'</td></tr>';
+  }));
+  $('tb').innerHTML=h;
+  if(running&&cur){
+    const [col,k]=cur,[hole,q]=k.split('-');
+    $('cell').innerHTML=hole+' '+(q==='低'?'低い音':'高い音')+' <small>'+COLS[col]+'</small>';
+  }else if(running){$('cell').textContent='全部そろいました'}
+}
+
+// ---- マイクと測定 ----
+let ac,an,buf,timer,running=false,mstate='ready',t0=0,lastVoice=0,silenceFrom=0,samples=[];
+function now(){return performance.now()/1000}
+function beep(hi){
+  if(!ac)return;
+  const o=ac.createOscillator(),g=ac.createGain();
+  o.frequency.value=hi?1760:880;o.connect(g);g.connect(ac.destination);
+  const t=ac.currentTime;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.25,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+0.15);
+  o.start(t);o.stop(t+0.16);
+}
+async function start(){
+  if(running){stop();return}
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    await ac.resume();
+    const src=ac.createMediaStreamSource(s);
+    an=ac.createAnalyser();an.fftSize=2048;src.connect(an);
+    buf=new Float32Array(an.fftSize);
+    an._s=s;
+  }catch(e){
+    $('msg').textContent='マイクを使えませんでした。ブラウザでマイクを許可するか、このページのファイルをSafariかChromeで直接開いてください。（'+e.name+'）';
+    return;
+  }
+  running=true;mstate='wait';silenceFrom=now();
+  if(st.pos>=order().length)st.pos=0;
+  $('start').textContent='止める';
+  $('msg').textContent='吹いてください。';
+  render();
+  timer=setInterval(tick,20);
+}
+function stop(){
+  running=false;clearInterval(timer);
+  if(an&&an._s)an._s.getTracks().forEach(t=>t.stop());
+  $('start').textContent='開始';$('cell').textContent='止めています';$('bar').style.width='0';
+  render();
+}
+function live(r){
+  if(!r){$('note').textContent='--';$('cents').textContent='';$('hz').textContent='';$('needle').style.left='calc(50% - 5px)';return}
+  const x=nameOf(r.f);
+  $('note').textContent=x.n;$('cents').textContent=sgn(x.off)+'¢';$('hz').textContent=r.f.toFixed(1)+' Hz';
+  $('needle').style.left='calc('+(50+x.off)+'% - 5px)';
+}
+function tick(){
+  an.getFloatTimeDomainData(buf);
+  const r=detect(buf,ac.sampleRate),t=now();
+  const v=r&&r.clar>0.8?r:null;
+  live(v);
+  if(v)lastVoice=t;
+  if(mstate==='wait'){
+    if(v)silenceFrom=t;
+    else if(t-silenceFrom>GAP){mstate='ready';$('msg').textContent='吹いてください。'}
+    return;
+  }
+  if(mstate==='ready'){
+    if(v){mstate='cap';t0=t;samples=[];$('msg').textContent='測っています…'}
+    return;
+  }
+  // cap
+  if(v&&t-t0>=SKIP)samples.push(cOf(v.f));
+  const got=Math.max(0,Math.min(1,(t-t0-SKIP)/DUR));
+  $('bar').style.width=(got*100)+'%';
+  if(!v&&t-lastVoice>GAP){
+    if(t-t0-SKIP>=MINDUR&&samples.length>20)finish();
+    else{mstate='ready';$('bar').style.width='0';$('msg').textContent='短すぎました。もう一度、2秒ほど吹いてください。'}
+    return;
+  }
+  if(t-t0>=SKIP+DUR)finish();
+}
+function q(a,p){const i=(a.length-1)*p,l=Math.floor(i),h=Math.ceil(i);return a[l]+(a[h]-a[l])*(i-l)}
+function summarize(cs){
+  cs=cs.slice().sort((a,b)=>a-b);
+  let m=q(cs,0.5);
+  // オクターブなどの読み違い（中央値から60¢以上外れた値）は外す
+  const k=cs.filter(c=>Math.abs(c-m)<60);
+  m=q(k,0.5);
+  const s=Math.round((q(k,0.9)-q(k,0.1))/2);
+  return {c:m,s,bad:k.length<cs.length*0.7||s>15};
+}
+function finish(){
+  const o=order(),cur=o[st.pos];
+  const r=summarize(samples);
+  const f=st.aref*Math.pow(2,(r.c-6900)/1200);
+  st.data[cur[0]][cur[1]]={f,s:r.s,bad:r.bad};
+  beep(!r.bad);
+  $('bar').style.width='0';
+  $('msg').textContent=(r.bad?'ぶれが大きいです。欄を押して吹き直せます。':'記録しました。')+'　'+fmt({f})+'（±'+r.s+'）';
+  if(st.auto)st.pos++;
+  mstate='wait';silenceFrom=now();
+  save();render();
+  if(st.pos>=o.length){beep(true);setTimeout(()=>beep(true),200)}
+}
+
+// ---- コピー ----
+function text(){
+  const L=[];
+  const head=(st.name?st.name+' ':'')+'A='+st.aref+'　（手本と製作中、差＝製作中−手本）';
+  L.push(head);
+  const one=r=>r?fmt(r)+'±'+r.s+(r.bad?'(不安定)':''):'―';
+  for(const h of HOLES){
+    const parts=[];
+    for(const q of OCTS){
+      const k=h+'-'+q,a=st.data.ref[k],b=st.data.make[k];
+      if(!a&&!b)continue;
+      let s=q+' ';
+      if(st.mode==='ref')s+=one(a);
+      else if(st.mode==='make'&&!a)s+=one(b);
+      else{s+=one(b)+'（手本 '+one(a)+'）';const d=diff(k);if(d!=null)s+=' 差'+sgn(d)}
+      parts.push(s);
+    }
+    if(parts.length)L.push(h+' '+parts.join('／'));
+  }
+  return L.join('\n');
+}
+$('copy').addEventListener('click',async()=>{
+  const t=text(),ta=$('copyout');
+  try{await navigator.clipboard.writeText(t);$('msg').textContent='コピーしました。貼りつけて送ってください。';ta.style.display='none'}
+  catch(e){ta.value=t;ta.style.display='block';ta.focus();ta.select();$('msg').textContent='下の枠の文章を選んでコピーしてください。'}
+});
+
+// ---- 操作 ----
+let clearArm=0;
+$('clear').addEventListener('click',()=>{
+  if(Date.now()-clearArm>3000){clearArm=Date.now();$('clear').textContent='もう一度押すと消えます';setTimeout(()=>$('clear').textContent='全部消す',3000);return}
+  st.data={ref:{},make:{}};st.pos=0;save();render();$('clear').textContent='全部消す';$('msg').textContent='消しました。';
+});
+function go(p){st.pos=Math.max(0,Math.min(order().length,p));mstate='wait';silenceFrom=now();$('bar').style.width='0';save();render()}
+$('prev').addEventListener('click',()=>go(st.pos-1));
+$('skip').addEventListener('click',()=>go(st.pos+1));
+$('start').addEventListener('click',start);
+function pick(e){
+  const td=e.target.closest('td.v');if(!td)return;
+  let o=order(),i=o.findIndex(x=>x[0]===td.dataset.c&&x[1]===td.dataset.k);
+  if(i<0){st.mode='alt';$('mode').value='alt';o=order();i=o.findIndex(x=>x[0]===td.dataset.c&&x[1]===td.dataset.k)}
+  go(i);
+  if(!running)$('msg').textContent='「開始」を押すと、この欄から測ります。';
+}
+$('tb').addEventListener('click',pick);
+$('tb').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(e)}});
+$('mode').addEventListener('change',e=>{
+  const cur=order()[st.pos];st.mode=e.target.value;
+  const o=order();let i=cur?o.findIndex(x=>x[1]===cur[1]):0;go(i<0?0:i);
+});
+$('aref').addEventListener('change',e=>{const v=+e.target.value;if(v>=415&&v<=466){st.aref=v;save();render()}else e.target.value=st.aref});
+$('auto').addEventListener('change',e=>{st.auto=e.target.checked;save()});
+$('name').addEventListener('input',e=>{st.name=e.target.value;save()});
+
+$('mode').value=st.mode;$('aref').value=st.aref;$('auto').checked=st.auto;$('name').value=st.name;
+render();
+window.__fue={detect,summarize};
+}
+</script>
+</body>
+</html>
