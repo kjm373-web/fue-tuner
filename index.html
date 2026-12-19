@@ -195,10 +195,10 @@ function beep(hi){
   o.start(t);o.stop(t+0.16);
 }
 async function start(){
-  if(running){stop();return}
+  if(running){stop();$('msg').textContent='止めました。マイクを手放しています。';return}
   try{
     const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    ac=new (window.AudioContext||window.webkitAudioContext)();
     await ac.resume();
     const src=ac.createMediaStreamSource(s);
     an=ac.createAnalyser();an.fftSize=2048;src.connect(an);
@@ -217,7 +217,9 @@ async function start(){
 }
 function stop(){
   running=false;clearInterval(timer);
-  if(an&&an._s)an._s.getTracks().forEach(t=>t.stop());
+  // マイクと音の仕組みを手放して、ほかのアプリがマイクを使えるようにする
+  if(an){try{an.disconnect()}catch(e){}if(an._s)an._s.getTracks().forEach(t=>t.stop());an=null}
+  if(ac){const c=ac;ac=null;setTimeout(()=>c.close().catch(()=>{}),250)}
   $('start').textContent='開始';$('cell').textContent='止めています';$('bar').style.width='0';
   render();
 }
@@ -314,6 +316,7 @@ function go(p){st.pos=Math.max(0,Math.min(order().length,p));mstate='wait';silen
 $('prev').addEventListener('click',()=>go(st.pos-1));
 $('skip').addEventListener('click',()=>go(st.pos+1));
 $('start').addEventListener('click',start);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){stop();$('msg').textContent='ほかの画面に移ったので止めました。'}});
 function pick(e){
   const td=e.target.closest('td.v');if(!td)return;
   let o=order(),i=o.findIndex(x=>x[0]===td.dataset.c&&x[1]===td.dataset.k);
