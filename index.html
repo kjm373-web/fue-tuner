@@ -57,7 +57,7 @@ tr.hi td{border-bottom-color:var(--sub)}
 </head>
 <body>
 <main>
-<h1>笛の音を測る</h1>
+<h1>笛の音を測る <small id="ver" style="font-size:13px;font-weight:400;color:var(--sub)">v1.3</small></h1>
 
 <section class="top" aria-live="polite">
   <div id="cell">「開始」を押してください</div>
@@ -195,9 +195,10 @@ function beep(hi){
   o.start(t);o.stop(t+0.16);
 }
 async function start(){
-  if(running){stop();$('msg').textContent='止めました。マイクを手放しています。';return}
+  if(running){stop();release();return}
   try{
     const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
     ac=new (window.AudioContext||window.webkitAudioContext)();
     await ac.resume();
     const src=ac.createMediaStreamSource(s);
@@ -219,7 +220,9 @@ function stop(){
   running=false;clearInterval(timer);
   // マイクと音の仕組みを手放して、ほかのアプリがマイクを使えるようにする
   if(an){try{an.disconnect()}catch(e){}if(an._s)an._s.getTracks().forEach(t=>t.stop());an=null}
-  if(ac){const c=ac;ac=null;setTimeout(()=>c.close().catch(()=>{}),250)}
+  if(ac){const c=ac;ac=null;c.close().catch(()=>{})}
+  // iPhone・iPad: 録音用の音の設定を外す（iOS 17以降）
+  try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}
   $('start').textContent='開始';$('cell').textContent='止めています';$('bar').style.width='0';
   render();
 }
@@ -316,7 +319,14 @@ function go(p){st.pos=Math.max(0,Math.min(order().length,p));mstate='wait';silen
 $('prev').addEventListener('click',()=>go(st.pos-1));
 $('skip').addEventListener('click',()=>go(st.pos+1));
 $('start').addEventListener('click',start);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){stop();$('msg').textContent='ほかの画面に移ったので止めました。'}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){stop();release()}});
+// ページを読み込み直して、マイクを確実に手放す（測った値はこのブラウザに残る）
+function release(){
+  $('msg').textContent='止めました。マイクを手放しています…';
+  try{sessionStorage.setItem('fue-stopped','1')}catch(e){}
+  setTimeout(()=>location.reload(),400);
+}
+try{if(sessionStorage.getItem('fue-stopped')){sessionStorage.removeItem('fue-stopped');$('cell').textContent='止めています';$('msg').textContent='止めました。マイクを手放したので、ほかのアプリで使えます。'}}catch(e){}
 function pick(e){
   const td=e.target.closest('td.v');if(!td)return;
   let o=order(),i=o.findIndex(x=>x[0]===td.dataset.c&&x[1]===td.dataset.k);
