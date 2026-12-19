@@ -57,7 +57,7 @@ tr.hi td{border-bottom-color:var(--sub)}
 </head>
 <body>
 <main>
-<h1>笛の音を測る <small id="ver" style="font-size:13px;font-weight:400;color:var(--sub)">v1.3</small></h1>
+<h1>笛の音を測る <small id="ver" style="font-size:13px;font-weight:400;color:var(--sub)">v1.4</small></h1>
 
 <section class="top" aria-live="polite">
   <div id="cell">「開始」を押してください</div>
@@ -198,7 +198,8 @@ async function start(){
   if(running){stop();release();return}
   try{
     const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
+    // v1.3で変えた音の設定が残っていたら元（自動）に戻す
+    try{if(navigator.audioSession&&navigator.audioSession.type!=='auto')navigator.audioSession.type='auto'}catch(e){}
     ac=new (window.AudioContext||window.webkitAudioContext)();
     await ac.resume();
     const src=ac.createMediaStreamSource(s);
@@ -221,8 +222,6 @@ function stop(){
   // マイクと音の仕組みを手放して、ほかのアプリがマイクを使えるようにする
   if(an){try{an.disconnect()}catch(e){}if(an._s)an._s.getTracks().forEach(t=>t.stop());an=null}
   if(ac){const c=ac;ac=null;c.close().catch(()=>{})}
-  // iPhone・iPad: 録音用の音の設定を外す（iOS 17以降）
-  try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}
   $('start').textContent='開始';$('cell').textContent='止めています';$('bar').style.width='0';
   render();
 }
