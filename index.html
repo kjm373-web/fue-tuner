@@ -87,7 +87,7 @@ tr.hi td{border-bottom-color:var(--sub)}
 </div>
 
 <table>
-  <thead><tr><th>穴</th><th>音</th><th>手本</th><th>製作中</th><th>差</th></tr></thead>
+  <thead><tr><th>穴</th><th>音</th><th>製作中</th><th>手本</th><th>差</th></tr></thead>
   <tbody id="tb"></tbody>
 </table>
 <textarea id="copyout" readonly></textarea>
@@ -169,7 +169,7 @@ function render(){
   HOLES.forEach((hole,hi)=>OCTS.forEach((q,qi)=>{
     const k=hole+'-'+q;
     h+='<tr'+(qi?' class="hi"':'')+'><td class="h">'+(qi?'':hole)+'</td><td>'+q+'</td>';
-    for(const col of ['ref','make']){
+    for(const col of ['make','ref']){
       const r=st.data[col][k];
       const now=running&&cur&&cur[0]===col&&cur[1]===k;
       h+='<td class="v'+(now?' now':'')+(r&&r.bad?' bad':'')+'" tabindex="0" data-c="'+col+'" data-k="'+k+'">'+(r?'<b>'+fmt(r)+'</b> <span>±'+r.s+(r.bad?' 不安定':'')+'</span>':'')+'</td>';
